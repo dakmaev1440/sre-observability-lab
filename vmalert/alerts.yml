@@ -161,6 +161,58 @@ groups:
           title: "Много отзывов отклоняется валидацией"
           description: "За 5 минут отклонено {{ $value | humanizePercentage }} отзывов (к опубликованным). Вероятно, сломан фронтенд или правила валидации."
 
+  - name: checkout
+    rules:
+      - alert: CheckoutTechnicalFailureRatio
+        expr: |
+          (
+            sum(rate(backend_checkout_outcomes_total{result=~"issuer_timeout|issuer_unavailable|db_unavailable|payment_service_unavailable"}[2m]))
+            /
+            (sum(rate(backend_checkout_outcomes_total{result=~"paid|card_declined|issuer_timeout|issuer_unavailable|db_unavailable|payment_service_unavailable"}[2m])) > 0)
+          ) > 0.3
+          and
+          sum(increase(backend_checkout_outcomes_total{result=~"paid|card_declined|issuer_timeout|issuer_unavailable|db_unavailable|payment_service_unavailable"}[2m])) >= 3
+        for: 30s
+        labels:
+          severity: critical
+          service: backend
+        annotations:
+          title: "Checkout: технические сбои оплаты ({{ $value | humanizePercentage }} попыток)"
+          description: "За 2 минуты больше 30% попыток оплаты закончились техническим сбоем (банк, БД payment или сам payment). Отказы карт сюда не входят."
+          runbook_url: "https://sre-lab.example/runbooks/CheckoutTechnicalFailureRatio"
+
+      - alert: CheckoutNoPurchases
+        expr: |
+          sum(increase(backend_checkout_outcomes_total{result="paid"}[2m])) == 0
+          and
+          sum(increase(backend_checkout_outcomes_total{result=~"issuer_timeout|issuer_unavailable|db_unavailable|payment_service_unavailable"}[2m])) > 0
+        for: 0s
+        labels:
+          severity: critical
+          service: backend
+        annotations:
+          title: "Checkout: 2 минуты без покупок, хотя оформляют"
+          description: "За 2 минуты ни одной успешной оплаты, но были попытки, которые упали по техническим причинам. Продажи стоят."
+          runbook_url: "https://sre-lab.example/runbooks/CheckoutNoPurchases"
+
+      - alert: CheckoutCardDeclineSpike
+        expr: |
+          (
+            sum(rate(backend_checkout_outcomes_total{result="card_declined"}[5m]))
+            /
+            (sum(rate(backend_checkout_outcomes_total{result=~"paid|card_declined|issuer_timeout|issuer_unavailable|db_unavailable|payment_service_unavailable"}[5m])) > 0)
+          ) > 0.7
+          and
+          sum(increase(backend_checkout_outcomes_total{result=~"paid|card_declined|issuer_timeout|issuer_unavailable|db_unavailable|payment_service_unavailable"}[5m])) >= 5
+        for: 3m
+        labels:
+          severity: warning
+          service: backend
+        annotations:
+          title: "Checkout: массово отклоняются карты ({{ $value | humanizePercentage }})"
+          description: "Больше 70% попыток оплаты за 5 минут закончились отказом банка при минимум 5 попытках. Сервис работает, но стоит проверить платёжный контракт и тестовый трафик."
+          runbook_url: "https://sre-lab.example/runbooks/CheckoutCardDeclineSpike"
+
   # ── Метамониторинг: жив ли сам конвейер алертинга ────────────────────
   - name: meta
     rules:

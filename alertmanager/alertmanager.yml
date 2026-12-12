@@ -23,6 +23,14 @@ route:
       group_wait: 0s
       group_interval: 1m
       repeat_interval: 1m
+    - matchers: ['severity="critical"']
+      receiver: "oncall-webhook"
+      group_wait: 5s
+      repeat_interval: 2m
+    - matchers: ['severity="warning"']
+      receiver: "ticket-webhook"
+      group_wait: 30s
+      repeat_interval: 10m
 
 receivers:
   - name: "all-notifications"
@@ -34,6 +42,28 @@ receivers:
         send_resolved: true
         headers:
           Subject: '{{ template "email.default.subject" . }}'
+        html: '{{ template "email.default.html" . }}'
+
+  - name: "oncall-webhook"
+    webhook_configs:
+      - url: "http://alertreceiver:9119/alert"
+        send_resolved: true
+    email_configs:
+      - to: "oncall@example.com"
+        send_resolved: true
+        headers:
+          Subject: '[PAGE] {{ template "email.default.subject" . }}'
+        html: '{{ template "email.default.html" . }}'
+
+  - name: "ticket-webhook"
+    webhook_configs:
+      - url: "http://alertreceiver:9119/alert"
+        send_resolved: true
+    email_configs:
+      - to: "tickets@example.com"
+        send_resolved: true
+        headers:
+          Subject: '[TICKET] {{ template "email.default.subject" . }}'
         html: '{{ template "email.default.html" . }}'
 
   - name: "watchdog"
@@ -54,3 +84,7 @@ inhibit_rules:
   - source_matchers: ['alertname="TargetDown"']
     target_matchers: ['alertname=~"CircuitBreakerOpen|RetriesExhausted|ManyBulkheadRejections"']
     equal: ["dependency"]
+
+  - source_matchers: ['alertname="CheckoutTechnicalFailureRatio"']
+    target_matchers: ['alertname="CheckoutCardDeclineSpike"']
+    equal: ["service"]
