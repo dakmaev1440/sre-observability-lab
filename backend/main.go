@@ -19,6 +19,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 	"go.opentelemetry.io/otel"
@@ -488,6 +489,19 @@ func main() {
 		ctx, span := tracer.Start(r.Context(), "checkout.process")
 		defer span.End()
 
+		checkoutStart := time.Now()
+		checkoutResult, checkoutReason := "", ""
+		defer func() {
+			if checkoutResult == "" {
+				return
+			}
+			span.SetAttributes(
+				attribute.String("checkout.result", checkoutResult),
+				attribute.String("checkout.failure_reason", checkoutReason),
+			)
+			bizMetrics.RecordCheckout(checkoutResult, checkoutReason, time.Since(checkoutStart))
+		}()
+
 		log := obs.WithTrace(ctx, logger)
 		requestID := obs.RequestIDFromContext(ctx)
 
@@ -514,6 +528,12 @@ func main() {
 		pricedItems, totalCents, err := db.PriceCartItems(priceCtx, req.Items)
 		priceSpan.End()
 		if err != nil {
+			if !errors.Is(err, pgx.ErrNoRows) {
+				checkoutResult, checkoutReason = obs.CheckoutInternalError, obs.ReasonPricingError
+				log.Error("checkout failed: pricing error", "request_id", requestID, "error", err)
+				http.Error(w, "internal error", http.StatusInternalServerError)
+				return
+			}
 			log.Warn("checkout failed: unknown product in cart",
 				"request_id", requestID, "error", err)
 			http.Error(w, "one of the products no longer exists", http.StatusBadRequest)
@@ -537,6 +557,7 @@ func main() {
 		reserveSpan.End()
 		if err != nil {
 			if errors.Is(err, store.ErrInsufficientStock) {
+				checkoutResult, checkoutReason = obs.CheckoutOutOfStock, obs.ReasonOutOfStock
 				bizMetrics.OrdersBlockedByStock.Inc()
 				reserveSpan.SetStatus(codes.Error, "insufficient stock")
 				log.Warn("order_blocked_low_stock",
@@ -544,6 +565,7 @@ func main() {
 				http.Error(w, "insufficient stock", http.StatusConflict)
 				return
 			}
+			checkoutResult, checkoutReason = obs.CheckoutInternalError, obs.ReasonInventoryError
 			reserveSpan.SetStatus(codes.Error, err.Error())
 			log.Error("inventory.reserve failed", "request_id", requestID, "error", err)
 			http.Error(w, "internal error", http.StatusInternalServerError)
@@ -582,6 +604,7 @@ func main() {
 			if errors.As(payErr, &decline) {
 				// Штатный отказ карты — не деградация сервиса.
 				failureReason = decline.Reason
+				checkoutResult, checkoutReason = obs.CheckoutBusinessDecline, failureReason
 				log.Warn("checkout failed: card declined",
 					"request_id", requestID,
 					"payment_id", paymentID,
@@ -593,6 +616,7 @@ func main() {
 				// 5xx, разомкнутая цепь) — то, что ищут студенты в
 				// лабе по трейсам/логам/метрикам.
 				failureReason = "payment_service_unavailable"
+				checkoutResult, checkoutReason = obs.CheckoutTechnicalFailure, obs.ReasonPaymentServiceUnavailable
 				log.Error("checkout failed: payment service degraded",
 					"request_id", requestID,
 					"circuit_breaker_state", payClient.State(),
@@ -606,6 +630,7 @@ func main() {
 			}
 			span.SetStatus(codes.Error, "checkout: "+failureReason)
 		} else {
+			checkoutResult, checkoutReason = obs.CheckoutPaid, obs.ReasonNone
 			log.Info("checkout succeeded",
 				"request_id", requestID,
 				"payment_id", paymentID,
@@ -620,6 +645,7 @@ func main() {
 		order, err := db.CreateOrder(saveCtx, user.ID, pricedItems, totalCents, status, paymentID, failureReason, requestID)
 		saveSpan.End()
 		if err != nil {
+			checkoutResult, checkoutReason = obs.CheckoutInternalError, obs.ReasonOrderSaveError
 			log.Error("failed to save order", "request_id", requestID, "error", err)
 			http.Error(w, "internal error", http.StatusInternalServerError)
 			return
