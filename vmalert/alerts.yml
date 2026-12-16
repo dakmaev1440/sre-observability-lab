@@ -1,18 +1,44 @@
-# Конфиг алертов для vmalert.
-#
-# vmalert периодически выполняет эти PromQL-выражения против VictoriaMetrics
-# (--datasource.url) и, если выражение вернуло непустой результат дольше
-# `for`, переводит алерт в состояние firing и отправляет уведомление в
-# Alertmanager (--notifier.url).
-#
-# Примеры намеренно охватывают разные уровни SRE-наблюдаемости:
-#   - RED (доступность целей, частота ошибок, задержка p95);
-#   - паттерны отказоустойчивости (circuit breaker, retry, bulkhead);
-#   - бизнес-метрики стенда (склад, пользователи, отзывы).
-
-
 groups:
-  # ── Симптомы: задержка (Duration из RED), p95 ────────────────────────
+  - name: checkout
+    rules:
+      - alert: CheckoutLatencyHigh
+        expr: |
+          histogram_quantile(0.95,
+            sum by (le) (
+              rate(backend_http_request_duration_seconds_bucket{method="POST", route="/api/orders"}[5m])
+            )
+          ) > 2
+          and
+          sum(increase(backend_http_requests_total{method="POST", route="/api/orders"}[5m])) >= 1
+        for: 15s
+        labels:
+          severity: critical
+          service: backend
+          journey: checkout
+        annotations:
+          title: "Checkout: p95 оформления заказа выше 2 секунд"
+          description: "Проверьте span inventory.reserve и блокировки PostgreSQL. Резервирование товара ограничено тайм-аутом 3 секунды."
+          runbook_url: "https://sre-lab.example/runbooks/CheckoutLatencyHigh"
+
+      - alert: CheckoutFailureRateHigh
+        expr: |
+          (
+            sum(rate(backend_http_requests_total{method="POST", route="/api/orders", status=~"5.."}[5m]))
+            /
+            clamp_min(sum(rate(backend_http_requests_total{method="POST", route="/api/orders"}[5m])), 0.001)
+          ) > 0.2
+          and
+          sum(increase(backend_http_requests_total{method="POST", route="/api/orders"}[5m])) >= 3
+        for: 30s
+        labels:
+          severity: critical
+          service: backend
+          journey: checkout
+        annotations:
+          title: "Checkout: доля HTTP 5xx выше 20%"
+          description: "Более 20% запросов POST /api/orders завершились 5xx за 5 минут при минимум 3 запросах. Проверьте trace checkout.process, orders.price_items, inventory.reserve, payment.request и orders.save."
+          runbook_url: "https://sre-lab.example/runbooks/CheckoutFailureRateHigh"
+
   - name: red-duration
     rules:
       - alert: HighLatencyBackend
@@ -57,7 +83,6 @@ groups:
           description: "p95 recommendations = {{ $value | humanizeDuration }}. Похоже на перегрузку или деградацию зависимости."
           runbook_url: "https://sre-lab.example/runbooks/HighLatency"
 
-  # ── Доступность целей скрейпа ────────────────────────────────────────
   - name: availability
     rules:
       - alert: TargetDown
@@ -72,9 +97,6 @@ groups:
           description: "VictoriaMetrics не может скрейпить {{ $labels.instance }} (job={{ $labels.job }}). Важность зависит от роли сервиса: backend и payment критичны, остальные терпят до рабочего времени."
           runbook_url: "https://sre-lab.example/runbooks/TargetDown"
 
-  # ── Паттерны отказоустойчивости: ПРИЧИНЫ, не симптомы ────────────────
-  # Нужны для диагностики; пользователя может не затрагивать вовсе,
-  # поэтому максимум warning. Если пользователь страдает — сработает SLO-алерт.
   - name: resilience
     rules:
       - alert: CircuitBreakerOpen
@@ -111,7 +133,6 @@ groups:
           description: "За минуту отклонено {{ $value }} запросов к {{ $labels.dependency }}: пул ресурсов исчерпан."
           runbook_url: "https://sre-lab.example/runbooks/Bulkhead"
 
-      # Лимитер, который работает как задумано, — не авария. Только информируем.
       - alert: RecommendationsRateLimited
         expr: |
           increase(recommendations_rate_limit_rejections_total[1m]) > 0
@@ -124,7 +145,6 @@ groups:
           title: "Recommendations: сработал rate limiter"
           description: "За минуту лимитер отклонил {{ $value }} запросов. 429 — не 5xx, в SLO не входит."
 
-  # ── Бизнес-метрики: info, адресат — владелец продукта ────────────────
   - name: business
     rules:
       - alert: LowStockProducts
@@ -147,7 +167,6 @@ groups:
           title: "Товары быстро заканчиваются"
           description: "За 2 минуты {{ $value }} товаров перешли в «нет в наличии»."
 
-      # доля за окно + минимальный объём, чтобы 1 отзыв из 1 не давал ложный алерт.
       - alert: TooManyValidationRejectedReviews
         expr: |
           increase(backend_reviews_rejected_total[5m])
@@ -161,11 +180,8 @@ groups:
           title: "Много отзывов отклоняется валидацией"
           description: "За 5 минут отклонено {{ $value | humanizePercentage }} отзывов (к опубликованным). Вероятно, сломан фронтенд или правила валидации."
 
-  # ── Метамониторинг: жив ли сам конвейер алертинга ────────────────────
   - name: meta
     rules:
-      # Горит всегда. Если уведомления Watchdog перестали приходить —
-      # сломан vmalert, Alertmanager или канал доставки.
       - alert: Watchdog
         expr: vector(1)
         labels:
