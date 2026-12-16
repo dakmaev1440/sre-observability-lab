@@ -32,6 +32,9 @@ type BusinessMetrics struct {
 	ReviewPosted   prometheus.Counter
 	ReviewRejected prometheus.Counter
 	ReviewRating   *prometheus.CounterVec // by rating 1..5
+
+	CheckoutTotal    *prometheus.CounterVec
+	CheckoutDuration *prometheus.HistogramVec
 }
 
 func newCounter(name, help string) prometheus.Counter {
@@ -52,6 +55,22 @@ func newCounterVec(name, help string, labels ...string) *prometheus.CounterVec {
 	return c
 }
 
+func newHistogramVec(name, help string, labels ...string) *prometheus.HistogramVec {
+	h := prometheus.NewHistogramVec(
+		prometheus.HistogramOpts{
+			Namespace: "backend",
+			Name:      name,
+			Help:      help,
+			Buckets: []float64{
+				0.1, 0.25, 0.5, 1, 2, 5, 10, 30,
+			},
+		},
+		labels,
+	)
+	registerBM(h)
+	return h
+}
+
 func registerBM(c prometheus.Collector) {
 	if err := prometheus.Register(c); err != nil {
 		var already prometheus.AlreadyRegisteredError
@@ -64,7 +83,10 @@ func registerBM(c prometheus.Collector) {
 
 // NewBusinessMetrics создаёт и регистрирует бизнес-метрики.
 func NewBusinessMetrics() *BusinessMetrics {
-	return &BusinessMetrics{
+	b := &BusinessMetrics{
+		CheckoutTotal:    newCounterVec("checkout_total", "Общее количество попыток оформления заказа по результатам.", "result"),
+		CheckoutDuration: newHistogramVec("checkout_duration_seconds", "Продолжительность оформления заказа в секундах по результату.", "result"),
+
 		UserLogins:           newCounter("user_logins_total", "Сколько раз пользователи вошли (вход по имени)."),
 		UserLogouts:          newCounter("user_logouts_total", "Сколько раз пользователи вышли."),
 		ActiveSessions:       newGauge("active_sessions", "Число активных in-memory сессий."),
@@ -79,6 +101,22 @@ func NewBusinessMetrics() *BusinessMetrics {
 		ReviewRejected:       newCounter("reviews_rejected_total", "Отзывы, отклонённые валидацией (рейтинг/пустой комментарий)."),
 		ReviewRating:         newCounterVec("reviews_by_rating_total", "Опубликованные отзывы по оценке.", "rating"),
 	}
+
+	for _, result := range []string{
+		"paid",
+		"card_declined",
+		"out_of_stock",
+		"db_unavailable",
+		"payment_service_unavailable",
+		"invalid_cart",
+		"unauthenticated",
+		"technical_failure",
+	} {
+		b.CheckoutTotal.WithLabelValues(result)
+		b.CheckoutDuration.WithLabelValues(result)
+	}
+
+	return b
 }
 
 // UpdateGaugeCount обновляет датчик активных сессий текущим значением.
@@ -87,4 +125,9 @@ func (b *BusinessMetrics) SetActiveSessions(n int) {
 		return
 	}
 	b.ActiveSessions.Set(float64(n))
+}
+
+func (b *BusinessMetrics) ObserveCheckout(result string, durationSeconds float64) {
+	b.CheckoutTotal.WithLabelValues(result).Inc()
+	b.CheckoutDuration.WithLabelValues(result).Observe(durationSeconds)
 }

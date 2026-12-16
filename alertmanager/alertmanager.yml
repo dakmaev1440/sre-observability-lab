@@ -24,6 +24,18 @@ route:
       group_interval: 1m
       repeat_interval: 1m
 
+    - matchers:
+        - 'severity="critical"'
+        - 'component="checkout"'
+      receiver: "oncall-webhook"
+      group_wait: 0s
+
+    - matchers:
+        - 'severity="warning"'
+        - 'component="checkout"'
+      receiver: "ticket-webhook"
+
+
 receivers:
   - name: "all-notifications"
     webhook_configs:
@@ -41,6 +53,17 @@ receivers:
       - url: "http://alertreceiver:9119/alert"
         send_resolved: false
 
+  - name: "oncall-webhook"
+    webhook_configs:
+      - url: "http://alertreceiver:9119/alert"
+        send_resolved: true
+
+  - name: "ticket-webhook"
+    webhook_configs:
+      - url: "http://alertreceiver:9119/alert"
+        send_resolved: true
+
+
 inhibit_rules:
   # 1. Если цель не скрейпится, остальные алерты этого сервиса бессмысленны
   #    (метрик нет или они устарели): остаётся один корневой TargetDown.
@@ -54,3 +77,12 @@ inhibit_rules:
   - source_matchers: ['alertname="TargetDown"']
     target_matchers: ['alertname=~"CircuitBreakerOpen|RetriesExhausted|ManyBulkheadRejections"']
     equal: ["dependency"]
+
+
+  - source_matchers:
+      - 'alertname="CheckoutHighTechnicalFailureRate"'
+      - 'severity="critical"'
+    target_matchers:
+      - 'alertname="CheckoutHighCardDeclineRate"'
+      - 'severity="warning"'
+    equal: ["service", "component"]
