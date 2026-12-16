@@ -52,6 +52,15 @@ func (e *BusinessDecline) Error() string { return "payment declined: " + e.Reaso
 // Retryable сообщает retry-циклу, что бизнес-отказ повторять не нужно.
 func (e *BusinessDecline) Retryable() bool { return false }
 
+type TechnicalFailure struct {
+	Status int
+	Reason string
+}
+
+func (e *TechnicalFailure) Error() string {
+	return fmt.Sprintf("payment service returned status %d (reason=%s)", e.Status, e.Reason)
+}
+
 type Client struct {
 	httpClient *http.Client
 	baseURL    string
@@ -195,7 +204,7 @@ func (c *Client) chargeOnce(ctx context.Context, orderRef string, amountCents in
 			return &out, &BusinessDecline{Reason: out.Reason}
 		}
 		if resp.StatusCode != http.StatusOK {
-			return &out, fmt.Errorf("payment service returned status %d (reason=%s)", resp.StatusCode, out.Reason)
+			return &out, &TechnicalFailure{Status: resp.StatusCode, Reason: out.Reason}
 		}
 		return &out, nil
 	})

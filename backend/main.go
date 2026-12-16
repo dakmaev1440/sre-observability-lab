@@ -32,6 +32,17 @@ import (
 	"sre-lab/backend/internal/store"
 )
 
+func checkoutFailureResult(err error) string {
+	var tf *payment.TechnicalFailure
+	if errors.As(err, &tf) {
+		switch tf.Reason {
+		case obs.ResultIssuerTimeout, obs.ResultIssuerUnavailable, obs.ResultDBUnavailable:
+			return tf.Reason
+		}
+	}
+	return obs.ResultPaymentServiceUnavailable
+}
+
 func envOr(key, def string) string {
 	if v := os.Getenv(key); v != "" {
 		return v
@@ -207,6 +218,7 @@ func main() {
 	logger := obs.NewLogger(serviceName)
 	metrics := obs.NewMetrics("backend")
 	bizMetrics := obs.NewBusinessMetrics()
+	checkoutMetrics := obs.NewCheckoutMetrics()
 	tracer := otel.Tracer(serviceName)
 
 	// In-memory аутентификационные сессии (токен → user). При рестарте
@@ -488,6 +500,16 @@ func main() {
 		ctx, span := tracer.Start(r.Context(), "checkout.process")
 		defer span.End()
 
+		checkoutStart := time.Now()
+		checkoutResult := ""
+		defer func() {
+			if checkoutResult == "" {
+				return
+			}
+			span.SetAttributes(attribute.String("checkout.result", checkoutResult))
+			checkoutMetrics.Observe(checkoutResult, time.Since(checkoutStart))
+		}()
+
 		log := obs.WithTrace(ctx, logger)
 		requestID := obs.RequestIDFromContext(ctx)
 
@@ -537,6 +559,7 @@ func main() {
 		reserveSpan.End()
 		if err != nil {
 			if errors.Is(err, store.ErrInsufficientStock) {
+				checkoutResult = obs.ResultOutOfStock
 				bizMetrics.OrdersBlockedByStock.Inc()
 				reserveSpan.SetStatus(codes.Error, "insufficient stock")
 				log.Warn("order_blocked_low_stock",
@@ -582,6 +605,7 @@ func main() {
 			if errors.As(payErr, &decline) {
 				// Штатный отказ карты — не деградация сервиса.
 				failureReason = decline.Reason
+				checkoutResult = obs.ResultCardDeclined
 				log.Warn("checkout failed: card declined",
 					"request_id", requestID,
 					"payment_id", paymentID,
@@ -593,6 +617,7 @@ func main() {
 				// 5xx, разомкнутая цепь) — то, что ищут студенты в
 				// лабе по трейсам/логам/метрикам.
 				failureReason = "payment_service_unavailable"
+				checkoutResult = checkoutFailureResult(payErr)
 				log.Error("checkout failed: payment service degraded",
 					"request_id", requestID,
 					"circuit_breaker_state", payClient.State(),
@@ -606,6 +631,7 @@ func main() {
 			}
 			span.SetStatus(codes.Error, "checkout: "+failureReason)
 		} else {
+			checkoutResult = obs.ResultPaid
 			log.Info("checkout succeeded",
 				"request_id", requestID,
 				"payment_id", paymentID,
