@@ -229,3 +229,22 @@ groups:
         annotations:
           title: "Высокая доля отказов карт"
           description: "Доля отказов карт превышает 30%."
+
+      - alert: CheckoutHighLatency
+        expr: |
+          histogram_quantile(
+            0.95,
+            sum by (le) (
+              rate(backend_checkout_duration_seconds_bucket{result="paid"}[30s])
+            )
+          ) > 1
+          and on()
+          sum(increase(backend_checkout_duration_seconds_count{result="paid"}[1m])) >= 5
+        for: 30s
+        labels:
+          severity: warning
+          service: backend
+          component: checkout
+        annotations:
+          title: "Высокая задержка checkout"
+          description: "p95 успешных checkout превышает 1 секунду. Проверьте payment и трейсы оформления заказа."

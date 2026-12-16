@@ -1,0 +1,12 @@
+orders.price_items                            0.238 ms
+inventory.reserve                            12.071 ms
+payment.request                            1513.617 ms
+orders.save                                   5.394 ms
+checkout.process                           1531.413 ms
+HTTP POST                                  1513.538 ms
+POST                                       1531.491 ms
+bank.authorize                             1500.573 ms
+  chaos.latency_ms: {'intValue': '1500'}
+payments.persist                             12.120 ms
+payment.charge                             1512.767 ms
+POST                                       1512.822 ms
