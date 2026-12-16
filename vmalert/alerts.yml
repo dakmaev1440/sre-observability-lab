@@ -174,3 +174,77 @@ groups:
         annotations:
           title: "Конвейер алертинга жив"
           description: "Постоянно горящий алерт: пропажа его уведомлений означает поломку vmalert/Alertmanager."
+
+  # Checkout: бизнес-результаты оформления заказа.
+  - name: checkout
+    rules:
+      - alert: CheckoutHighTechnicalFailureRate
+        expr: |
+          (
+            sum(increase(backend_checkout_total{
+              result=~"db_unavailable|payment_service_unavailable|technical_failure"
+            }[2m]))
+            /
+            clamp_min(sum(increase(backend_checkout_total[2m])), 1)
+          ) > 0.2
+          and on()
+          sum(increase(backend_checkout_total[2m])) >= 5
+        for: 30s
+        labels:
+          severity: critical
+          service: backend
+          component: checkout
+        annotations:
+          title: "Высокая доля технических ошибок checkout"
+          description: "Доля технических ошибок checkout превышает 20%."
+
+      - alert: CheckoutNoSuccessfulPayments
+        expr: |
+          sum(increase(backend_checkout_total{result="paid"}[2m])) == 0
+          and on()
+          sum(increase(backend_checkout_total[2m])) > 0
+        for: 0s
+        labels:
+          severity: critical
+          service: backend
+          component: checkout
+        annotations:
+          title: "Нет успешных оплат"
+          description: "За 2 минуты есть попытки checkout, но нет успешных оплат."
+
+      - alert: CheckoutHighCardDeclineRate
+        expr: |
+          (
+            sum(increase(backend_checkout_total{result="card_declined"}[5m]))
+            /
+            clamp_min(sum(increase(backend_checkout_total[5m])), 1)
+          ) > 0.3
+          and on()
+          sum(increase(backend_checkout_total[5m])) >= 5
+        for: 2m
+        labels:
+          severity: warning
+          service: backend
+          component: checkout
+        annotations:
+          title: "Высокая доля отказов карт"
+          description: "Доля отказов карт превышает 30%."
+
+      - alert: CheckoutHighLatency
+        expr: |
+          histogram_quantile(
+            0.95,
+            sum by (le) (
+              rate(backend_checkout_duration_seconds_bucket{result="paid"}[30s])
+            )
+          ) > 1
+          and on()
+          sum(increase(backend_checkout_duration_seconds_count{result="paid"}[1m])) >= 5
+        for: 30s
+        labels:
+          severity: warning
+          service: backend
+          component: checkout
+        annotations:
+          title: "Высокая задержка checkout"
+          description: "p95 успешных checkout превышает 1 секунду. Проверьте payment и трейсы оформления заказа."

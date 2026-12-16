@@ -1,0 +1,53 @@
+2026-12-16T17:37:08Z PREFLIGHT
+{'fail_rate': 0, 'latency_ms': 0, 'stage': 'bank', 'fail_kind': 'card_declined'}
+Product: 3 Stock: 40
+2026-12-16T17:37:08Z BASELINE_START
+2026-12-16T17:37:08Z REQUEST phase=baseline request_id=hw4-baseline-1797442628194093686 HTTP=200 duration_s=0.009250
+2026-12-16T17:37:13Z REQUEST phase=baseline request_id=hw4-baseline-1797442633217515969 HTTP=200 duration_s=0.019065
+2026-12-16T17:37:18Z REQUEST phase=baseline request_id=hw4-baseline-1797442638250504699 HTTP=200 duration_s=0.020792
+2026-12-16T17:37:23Z REQUEST phase=baseline request_id=hw4-baseline-1797442643288000829 HTTP=200 duration_s=0.019089
+2026-12-16T17:37:28Z REQUEST phase=baseline request_id=hw4-baseline-1797442648320467593 HTTP=200 duration_s=0.019939
+2026-12-16T17:37:33Z BASELINE_COMPLETE
+{"fail_rate":0,"latency_ms":1500,"stage":"bank","fail_kind":"card_declined"}
+
+2026-12-16T17:37:33Z T0 INCIDENT_START latency_ms=1500
+2026-12-16T17:37:34Z REQUEST phase=degraded request_id=hw4-degraded-1797442653360556018 HTTP=200 duration_s=1.531838
+2026-12-16T17:37:41Z REQUEST phase=degraded request_id=hw4-degraded-1797442659920313574 HTTP=200 duration_s=1.530835
+2026-12-16T17:37:48Z REQUEST phase=degraded request_id=hw4-degraded-1797442666481104924 HTTP=200 duration_s=1.529252
+2026-12-16T17:37:54Z REQUEST phase=degraded request_id=hw4-degraded-1797442673036685251 HTTP=200 duration_s=1.529578
+2026-12-16T17:38:01Z REQUEST phase=degraded request_id=hw4-degraded-1797442679594850457 HTTP=200 duration_s=1.520048
+2026-12-16T17:38:07Z REQUEST phase=degraded request_id=hw4-degraded-1797442686146520915 HTTP=200 duration_s=1.519958
+2026-12-16T17:38:14Z REQUEST phase=degraded request_id=hw4-degraded-1797442692694900388 HTTP=200 duration_s=1.530014
+2026-12-16T17:38:20Z REQUEST phase=degraded request_id=hw4-degraded-1797442699253620418 HTTP=200 duration_s=1.529642
+2026-12-16T17:38:27Z REQUEST phase=degraded request_id=hw4-degraded-1797442705813484485 HTTP=200 duration_s=1.530058
+2026-12-16T17:38:33Z REQUEST phase=degraded request_id=hw4-degraded-1797442712374929774 HTTP=200 duration_s=1.529539
+2026-12-16T17:38:40Z REQUEST phase=degraded request_id=hw4-degraded-1797442718934310892 HTTP=200 duration_s=1.519996
+2026-12-16T17:38:47Z REQUEST phase=degraded request_id=hw4-degraded-1797442725483670795 HTTP=200 duration_s=1.519883
+2026-12-16T17:38:47Z T1 DETECTED alerts=CheckoutHighLatency 2026-12-16T17:38:10.000Z
+2026-12-16T17:38:47Z INVESTIGATION_START
+sre-backend  | {"time":"2026-12-16T17:38:20.784192597Z","level":"INFO","msg":"checkout succeeded","service":"backend","trace_id":"0cd14004e4f10d5df919420752356fdf","span_id":"ce9e88a62d4ac377","request_id":"hw4-degraded-1797442699253620418","payment_id":"pay_48300a78","total_cents":79900,"item_count":1}
+sre-backend  | {"time":"2026-12-16T17:38:20.787061092Z","level":"INFO","msg":"POST /api/orders -> 200 OK","service":"backend","trace_id":"0cd14004e4f10d5df919420752356fdf","span_id":"9652ad4254487171","request_id":"hw4-degraded-1797442699253620418","method":"POST","route":"/api/orders","path":"/api/orders","status":200,"duration_ms":1528.602534,"remote_addr":"192.168.65.1:22581"}
+sre-backend  | {"time":"2026-12-16T17:38:27.343810029Z","level":"INFO","msg":"checkout succeeded","service":"backend","trace_id":"4a39cd3f0bfe0f6bbe5f11d395234794","span_id":"40422d56462a8ba4","request_id":"hw4-degraded-1797442705813484485","payment_id":"pay_8cc3cc40","total_cents":79900,"item_count":1}
+sre-backend  | {"time":"2026-12-16T17:38:27.34651974Z","level":"INFO","msg":"POST /api/orders -> 200 OK","service":"backend","trace_id":"4a39cd3f0bfe0f6bbe5f11d395234794","span_id":"245bf3768a0fce22","request_id":"hw4-degraded-1797442705813484485","method":"POST","route":"/api/orders","path":"/api/orders","status":200,"duration_ms":1529.0974529999999,"remote_addr":"192.168.65.1:60325"}
+sre-backend  | {"time":"2026-12-16T17:38:33.905429958Z","level":"INFO","msg":"checkout succeeded","service":"backend","trace_id":"8eefb321dc77a327b58fd596b09a9277","span_id":"2c19a827792f405b","request_id":"hw4-degraded-1797442712374929774","payment_id":"pay_cff8f067","total_cents":79900,"item_count":1}
+sre-backend  | {"time":"2026-12-16T17:38:33.908360455Z","level":"INFO","msg":"POST /api/orders -> 200 OK","service":"backend","trace_id":"8eefb321dc77a327b58fd596b09a9277","span_id":"0dfe85ef85d29369","request_id":"hw4-degraded-1797442712374929774","method":"POST","route":"/api/orders","path":"/api/orders","status":200,"duration_ms":1528.308135,"remote_addr":"192.168.65.1:21650"}
+sre-backend  | {"time":"2026-12-16T17:38:40.45470772Z","level":"INFO","msg":"checkout succeeded","service":"backend","trace_id":"bada7aad3a5e3a85bc616bc82a969703","span_id":"82b645ca5390caaa","request_id":"hw4-degraded-1797442718934310892","payment_id":"pay_9ca6ef57","total_cents":79900,"item_count":1}
+sre-backend  | {"time":"2026-12-16T17:38:40.457409959Z","level":"INFO","msg":"POST /api/orders -> 200 OK","service":"backend","trace_id":"bada7aad3a5e3a85bc616bc82a969703","span_id":"7d892cb197303a06","request_id":"hw4-degraded-1797442718934310892","method":"POST","route":"/api/orders","path":"/api/orders","status":200,"duration_ms":1518.680426,"remote_addr":"192.168.65.1:61682"}
+sre-backend  | {"time":"2026-12-16T17:38:47.004389204Z","level":"INFO","msg":"checkout succeeded","service":"backend","trace_id":"9e118dbd836bab5cbe552b246080506a","span_id":"cd2df72608ba7450","request_id":"hw4-degraded-1797442725483670795","payment_id":"pay_baa9dd67","total_cents":79900,"item_count":1}
+sre-backend  | {"time":"2026-12-16T17:38:47.007369588Z","level":"INFO","msg":"POST /api/orders -> 200 OK","service":"backend","trace_id":"9e118dbd836bab5cbe552b246080506a","span_id":"58ced2293a1a36d1","request_id":"hw4-degraded-1797442725483670795","method":"POST","route":"/api/orders","path":"/api/orders","status":200,"duration_ms":1518.910082,"remote_addr":"192.168.65.1:48097"}
+2026-12-16T17:38:47Z T2 MITIGATION_START
+{"fail_rate":0,"latency_ms":0,"stage":"bank","fail_kind":"card_declined"}
+
+2026-12-16T17:38:47Z MITIGATION_APPLIED
+2026-12-16T17:38:47Z REQUEST phase=recovery request_id=hw4-recovery-1797442727107756499 HTTP=200 duration_s=0.009272
+2026-12-16T17:38:52Z REQUEST phase=recovery request_id=hw4-recovery-1797442732134929794 HTTP=200 duration_s=0.019050
+2026-12-16T17:38:57Z REQUEST phase=recovery request_id=hw4-recovery-1797442737170177544 HTTP=200 duration_s=0.018609
+2026-12-16T17:38:57Z T3 RECOVERY_CONFIRMED: three consecutive fast successful requests
+2026-12-16T17:39:02Z REQUEST phase=recovery request_id=hw4-recovery-1797442742207451574 HTTP=200 duration_s=0.018426
+2026-12-16T17:39:07Z REQUEST phase=recovery request_id=hw4-recovery-1797442747242650646 HTTP=200 duration_s=0.018883
+2026-12-16T17:39:12Z WAITING_FOR_ALERT_RESOLUTION
+2026-12-16T17:40:02Z LATENCY_ALERTS_INACTIVE
+2026-12-16T17:40:02Z EXPERIMENT_COMPLETE
+2026-12-16T17:40:02Z Evidence directory: homework/hw4/evidence/20261216T173708Z
+2026-12-16T17:40:02Z CLEANUP: resetting chaos
+{"fail_rate":0,"latency_ms":0,"stage":"bank","fail_kind":"card_declined"}
