@@ -485,6 +485,16 @@ func main() {
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 			return
 		}
+		checkoutStarted := time.Now()
+		checkoutResult := "technical_failure"
+
+		defer func() {
+			bizMetrics.ObserveCheckout(
+				checkoutResult,
+				time.Since(checkoutStarted).Seconds(),
+			)
+		}()
+
 		ctx, span := tracer.Start(r.Context(), "checkout.process")
 		defer span.End()
 
@@ -496,6 +506,7 @@ func main() {
 		// "кто купил" для админа теряют смысл).
 		user, ok := obs.UserFromContext(ctx)
 		if !ok {
+			checkoutResult = "unauthenticated"
 			log.Warn("checkout_failed",
 				"request_id", requestID, "reason", "unauthenticated")
 			http.Error(w, "authentication required", http.StatusUnauthorized)
@@ -505,6 +516,7 @@ func main() {
 
 		var req checkoutRequest
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil || len(req.Items) == 0 {
+			checkoutResult = "invalid_cart"
 			http.Error(w, "empty or invalid cart", http.StatusBadRequest)
 			return
 		}
@@ -520,6 +532,7 @@ func main() {
 			return
 		}
 		if totalCents <= 0 {
+			checkoutResult = "invalid_cart"
 			http.Error(w, "empty cart", http.StatusBadRequest)
 			return
 		}
@@ -537,6 +550,7 @@ func main() {
 		reserveSpan.End()
 		if err != nil {
 			if errors.Is(err, store.ErrInsufficientStock) {
+				checkoutResult = "out_of_stock"
 				bizMetrics.OrdersBlockedByStock.Inc()
 				reserveSpan.SetStatus(codes.Error, "insufficient stock")
 				log.Warn("order_blocked_low_stock",
@@ -544,6 +558,7 @@ func main() {
 				http.Error(w, "insufficient stock", http.StatusConflict)
 				return
 			}
+			checkoutResult = "db_unavailable"
 			reserveSpan.SetStatus(codes.Error, err.Error())
 			log.Error("inventory.reserve failed", "request_id", requestID, "error", err)
 			http.Error(w, "internal error", http.StatusInternalServerError)
@@ -581,6 +596,7 @@ func main() {
 			var decline *payment.BusinessDecline
 			if errors.As(payErr, &decline) {
 				// Штатный отказ карты — не деградация сервиса.
+				checkoutResult = "card_declined"
 				failureReason = decline.Reason
 				log.Warn("checkout failed: card declined",
 					"request_id", requestID,
@@ -592,6 +608,7 @@ func main() {
 				// Техническая проблема с payment-сервисом (таймаут,
 				// 5xx, разомкнутая цепь) — то, что ищут студенты в
 				// лабе по трейсам/логам/метрикам.
+				checkoutResult = "payment_service_unavailable"
 				failureReason = "payment_service_unavailable"
 				log.Error("checkout failed: payment service degraded",
 					"request_id", requestID,
@@ -603,6 +620,9 @@ func main() {
 					"total_cents", totalCents,
 					"error", payErr.Error(),
 				)
+			}
+			if unreserveErr != nil {
+				checkoutResult = "db_unavailable"
 			}
 			span.SetStatus(codes.Error, "checkout: "+failureReason)
 		} else {
@@ -620,9 +640,14 @@ func main() {
 		order, err := db.CreateOrder(saveCtx, user.ID, pricedItems, totalCents, status, paymentID, failureReason, requestID)
 		saveSpan.End()
 		if err != nil {
+			checkoutResult = "db_unavailable"
 			log.Error("failed to save order", "request_id", requestID, "error", err)
 			http.Error(w, "internal error", http.StatusInternalServerError)
 			return
+		}
+
+		if status == "paid" {
+			checkoutResult = "paid"
 		}
 
 		w.Header().Set("Content-Type", "application/json")
